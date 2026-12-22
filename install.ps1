@@ -125,12 +125,12 @@ if (-not $onPath) {
     Write-Host "warning $binDst is not on the user PATH"
 }
 
-# --- Notes vault (Obsidian): ~\herdr-notas, agent notes under agentes\<day>\ ----------------
-$vault = Join-Path $Home_ 'herdr-notas'
+# --- Notes vault (Obsidian): ~\herdr-notes, agent notes under agents\<day>\ ----------------
+$vault = Join-Path $Home_ 'herdr-notes'
 if ($DryRun) {
     Write-Host "would create vault $vault (if missing)"
-} elseif (-not ((Test-Path -LiteralPath "$vault\agentes") -and (Test-Path -LiteralPath "$vault\.obsidian"))) {
-    New-Item -ItemType Directory -Force -Path "$vault\agentes", "$vault\.obsidian" | Out-Null
+} elseif (-not ((Test-Path -LiteralPath "$vault\agents") -and (Test-Path -LiteralPath "$vault\.obsidian"))) {
+    New-Item -ItemType Directory -Force -Path "$vault\agents", "$vault\.obsidian" | Out-Null
     $appJson = "$vault\.obsidian\app.json"
     if (-not (Test-Path -LiteralPath $appJson)) {
         [System.IO.File]::WriteAllText($appJson, "{`n  `"newFileLocation`": `"root`",`n  `"alwaysUpdateLinks`": true`n}`n", $Utf8NoBom)
@@ -165,7 +165,7 @@ if ($DryRun) {
     $existing = Get-ScheduledTask -TaskPath '\Herdr\' -TaskName 'AgentDiary' -ErrorAction SilentlyContinue
     Register-ScheduledTask -TaskPath '\Herdr\' -TaskName 'AgentDiary' -Action $action -Trigger $triggers `
         -Settings $settings -Principal $principal -Force `
-        -Description 'Ask Herdr agents to write their daily note (/notas-agentes diario)' | Out-Null
+        -Description 'Ask Herdr agents to write their daily note (/agent-notes diary)' | Out-Null
     if ($existing) { Write-Host "task    \Herdr\AgentDiary replaced" } else { Write-Host "task    \Herdr\AgentDiary registered" }
 }
 
@@ -173,7 +173,7 @@ if ($DryRun) {
 $claude = Join-Path $Home_ '.claude'
 Put-File (Join-Path $Src 'claude\hooks\herdr-app-sessions.py') (Join-Path $claude 'hooks\herdr-app-sessions.py')
 Put-File (Join-Path $Src 'claude\statusline\statusline.js') (Join-Path $claude 'statusline\statusline.js')
-Put-File (Join-Path $Src 'claude\skills\notas-agentes\SKILL.md') (Join-Path $claude 'skills\notas-agentes\SKILL.md')
+Put-File (Join-Path $Src 'claude\skills\agent-notes\SKILL.md') (Join-Path $claude 'skills\agent-notes\SKILL.md')
 Put-File (Join-Path $Src 'claude\RTK.md') (Join-Path $claude 'RTK.md')
 
 # Claude settings: append the SessionStart/SessionEnd hooks, set statusLine (backed up first).
@@ -188,7 +188,7 @@ if ($codexCmd) {
     $codex = Join-Path $Home_ '.codex'
     Put-File (Join-Path $Src 'codex\statusline\herdr-statusline.py') (Join-Path $codex 'statusline\herdr-statusline.py')
     Put-File (Join-Path $Src 'codex\hooks\herdr-codex-session.py') (Join-Path $codex 'hooks\herdr-codex-session.py')
-    Put-File (Join-Path $Src 'claude\skills\notas-agentes\SKILL.md') (Join-Path $codex 'skills\notas-agentes\SKILL.md')
+    Put-File (Join-Path $Src 'claude\skills\agent-notes\SKILL.md') (Join-Path $codex 'skills\agent-notes\SKILL.md')
     $hooksDst = Join-Path $codex 'hooks.json'
     if (-not (Test-Path -LiteralPath $hooksDst)) {
         $hooksText = [System.IO.File]::ReadAllText((Join-Path $Src 'codex\hooks.json'), $Utf8NoBom)

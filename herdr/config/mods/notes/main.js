@@ -1,6 +1,6 @@
 // Notes: the .md files at the root of one folder (config.json), one tab each.
-// With an agent focused, also that agent's daily note (agentes/<day>/..., made by ~/.local/bin/herdr-agent-work
-// and filled by the /notas-agentes skill), selected when the agent gets focus.
+// With an agent focused, also that agent's daily note (agents/<day>/..., made by ~/.local/bin/herdr-agent-work
+// and filled by the /agent-notes skill), selected when the agent gets focus.
 // A floating window, or a panel of the right column; saves while you type and follows edits made elsewhere (Obsidian, an editor).
 
 import { View, div } from "gpui-kit";

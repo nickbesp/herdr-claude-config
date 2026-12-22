@@ -14,8 +14,8 @@ shows (its own or an attached `claude --bg` job) from `~/.claude/sessions/<pid>.
   (through `gh`); click for details. Without one, the PR of the focused folder's branch.
 - `mods/agent-changes`: clone of the shipped `changes`; with an agent focused shows the diffs of what it
   changed in every repo/worktree it touched; otherwise behaves like `changes`. `layouts/mascots.json` uses it.
-- `mods/notes`: with an agent focused, opens its daily note `~/herdr-notas/agentes/<day>/<day> <repo> <sid8>.md`.
-- Daily notes: skill `~/.claude/skills/notas-agentes` (`/notas-agentes diario` writes and links them),
+- `mods/notes`: with an agent focused, opens its daily note `~/herdr-notes/agents/<day>/<day> <repo> <sid8>.md`.
+- Daily notes: skill `~/.claude/skills/agent-notes` (`/agent-notes diary` writes and links them),
   sent at 18:30 by `~/.local/bin/herdr-agent-diary` (systemd user timer `herdr-agent-diary.timer` on Linux, launchd agent
   `~/Library/LaunchAgents/com.herdr.agent-diary.plist` on macOS,
   retries until 19:30, only to idle/done agents that worked that day).

@@ -14,7 +14,7 @@ Usage:
 Without --session/--terminal: this Claude session ($CLAUDE_CODE_SESSION_ID) or Codex thread ($CODEX_THREAD_ID),
 else the session in this Herdr terminal ($HC_TERMINAL_ID). Used by the Claude statusline, the Codex footer
 (herdr-statusline MCP provider), the Herdr app panels
-(Changes, PR, Notes, the worktree/PR popups) and the /notas-agentes skill.
+(Changes, PR, Notes, the worktree/PR popups) and the /agent-notes skill.
 """
 
 import glob
@@ -84,7 +84,7 @@ def vault():
         folder = json.load(open(NOTES_CONFIG, encoding="utf-8")).get("folder")
     except Exception:
         folder = None
-    return os.path.expanduser(folder or f"{HOME}/herdr-notas")
+    return os.path.expanduser(folder or f"{HOME}/herdr-notes")
 
 
 # ── Which session ────────────────────────────────────────────────────────────
@@ -552,7 +552,7 @@ def describe_worktree(wt):
 def note_path(facts, day):
     folder = facts.get("cwd") or HOME
     repo = repo_name(folder) or ("home" if folder == HOME else os.path.basename(folder))
-    return f"{vault()}/agentes/{day}/{day} {repo} {short_id(facts)}.md".replace("\\", "/"), repo
+    return f"{vault()}/agents/{day}/{day} {repo} {short_id(facts)}.md".replace("\\", "/"), repo
 
 
 def summary(facts, counts_only=False):
@@ -570,7 +570,7 @@ def summary(facts, counts_only=False):
 
 
 def latest_note(facts):
-    found = glob.glob(f"{vault()}/agentes/*/* {short_id(facts)}.md")
+    found = glob.glob(f"{vault()}/agents/*/* {short_id(facts)}.md")
     return max(found) if found else None
 
 
@@ -651,8 +651,8 @@ def create_note(facts, path, repo, day):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     title = facts.get("title") or repo
     with open(path, "w", encoding="utf-8") as f:
-        f.write(f"---\nfecha: {day}\nagente: \"{title}\"\nharness: {facts.get('agent', 'claude')}\nrepo: {repo}\nsesion: {facts['session']}\ntags: [agente, diario]\n---\n\n"
-                f"# {day} · {title}\n\n## Hecho hoy\n\n## Pendiente\n\n## Relacionado\n")
+        f.write(f"---\ndate: {day}\nagent: \"{title}\"\nharness: {facts.get('agent', 'claude')}\nrepo: {repo}\nsession: {facts['session']}\ntags: [agent, diary]\n---\n\n"
+                f"# {day} · {title}\n\n## Done today\n\n## Pending\n\n## Related\n")
 
 
 def main():
@@ -670,7 +670,7 @@ def main():
             i += 1
     day = args.get("date") or date.today().isoformat()
     if cmd == "notes":
-        found = sorted(glob.glob(f"{vault()}/agentes/{day}/*.md"))
+        found = sorted(glob.glob(f"{vault()}/agents/{day}/*.md"))
         print(json.dumps({"vault": vault(), "date": day, "notes": found}, indent=1))
         return 0
     session = pick_session(args)

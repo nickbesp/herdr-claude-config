@@ -33,11 +33,11 @@ put "$SRC/herdr/config/$KEYS" "$HOME/.config/herdr-app/keys.json"
 # Helper scripts (per-agent work, daily notes, + menu programs)
 for f in "$SRC"/herdr/bin/*; do put "$f" "$HOME/.local/bin/$(basename "$f")" 755; done
 
-# Notes vault (Obsidian): ~/herdr-notas, agent notes under agentes/<day>/
-VAULT="$HOME/herdr-notas"
+# Notes vault (Obsidian): ~/herdr-notes, agent notes under agents/<day>/
+VAULT="$HOME/herdr-notes"
 if [ "$DRY" -eq 1 ]; then echo "would create vault $VAULT"
-elif [ ! -d "$VAULT/agentes" ] || [ ! -d "$VAULT/.obsidian" ]; then
-  mkdir -p "$VAULT/agentes" "$VAULT/.obsidian"
+elif [ ! -d "$VAULT/agents" ] || [ ! -d "$VAULT/.obsidian" ]; then
+  mkdir -p "$VAULT/agents" "$VAULT/.obsidian"
   [ -e "$VAULT/.obsidian/app.json" ] || printf '{\n  "newFileLocation": "root",\n  "alwaysUpdateLinks": true\n}\n' > "$VAULT/.obsidian/app.json"
   echo "vault   $VAULT"
 fi
@@ -62,14 +62,14 @@ fi
 # Claude Code: hooks, statusline, skill, RTK notes
 for f in "$SRC"/claude/hooks/*; do put "$f" "$HOME/.claude/hooks/$(basename "$f")" 755; done
 put "$SRC/claude/statusline/statusline.js" "$HOME/.claude/statusline/statusline.js"
-put "$SRC/claude/skills/notas-agentes/SKILL.md" "$HOME/.claude/skills/notas-agentes/SKILL.md"
+put "$SRC/claude/skills/agent-notes/SKILL.md" "$HOME/.claude/skills/agent-notes/SKILL.md"
 put "$SRC/claude/RTK.md" "$HOME/.claude/RTK.md"
 
-# Codex: footer provider (MCP), Herdr terminal hook, notas-agentes skill, config keys
+# Codex: footer provider (MCP), Herdr terminal hook, agent-notes skill, config keys
 if command -v codex >/dev/null 2>&1; then
   put "$SRC/codex/statusline/herdr-statusline.py" "$HOME/.codex/statusline/herdr-statusline.py" 755
   put "$SRC/codex/hooks/herdr-codex-session.py" "$HOME/.codex/hooks/herdr-codex-session.py" 755
-  put "$SRC/claude/skills/notas-agentes/SKILL.md" "$HOME/.codex/skills/notas-agentes/SKILL.md"
+  put "$SRC/claude/skills/agent-notes/SKILL.md" "$HOME/.codex/skills/agent-notes/SKILL.md"
   if [ ! -e "$HOME/.codex/hooks.json" ]; then put "$SRC/codex/hooks.json" "$HOME/.codex/hooks.json"
   elif ! grep -q herdr-codex-session "$HOME/.codex/hooks.json"; then
     echo "note    add the SessionStart hook of codex/hooks.json to ~/.codex/hooks.json by hand"
