@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prints one day's summary of every Herdr app space, as a Markdown section (in Spanish).
+"""Prints one day's summary of every Herdr app space, as a Markdown section (in English).
 
 Usage: herdr-today [YYYY-MM-DD | --yesterday]   (default: today; --yesterday is the last workday)
 
@@ -22,6 +22,8 @@ PROJECTS = os.path.expanduser("~/.claude/projects")
 TRUNK = {"main", "master", "develop", "dev"}
 # Started by the app from the desktop menu, PATH lacks shell-only entries (Homebrew's gh).
 os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", ""), "/home/linuxbrew/.linuxbrew/bin", os.path.expanduser("~/.linuxbrew/bin"), "/opt/homebrew/bin", os.path.expanduser("~/.local/bin")])
+if sys.stdout is not None:
+    sys.stdout.reconfigure(encoding="utf-8")
 
 
 def last_workday(today):
@@ -47,7 +49,7 @@ END = START + timedelta(days=1)
 
 def run(cmd, cwd=None, timeout=20):
     try:
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
         return r.stdout if r.returncode == 0 else ""
     except Exception:
         return ""
@@ -82,7 +84,7 @@ def conversation(path):
     found = first = named = None
     active = False
     try:
-        with open(path, errors="replace") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 if '"type"' not in line:
                     continue
@@ -153,7 +155,7 @@ def main():
     with ThreadPoolExecutor(8) as pool:
         repos = dict(zip(folders, pool.map(lambda f: repo(f, email), folders)))
     today = DAY == date.today()
-    head = f"## Generado a las {time.strftime('%H:%M')}" if today else f"## Resumen del {DAY:%d/%m} · generado el {time.strftime('%d/%m %H:%M')}"
+    head = f"## Generated at {time.strftime('%H:%M')}" if today else f"## Summary for {DAY:%d/%m} · generated on {time.strftime('%d/%m %H:%M')}"
     lines = [head, ""]
     quiet, seen = [], set()
     for folder, info in folders.items():
@@ -168,12 +170,12 @@ def main():
             lines.append(f"- {len(commits)} commit{'s' if len(commits) > 1 else ''}:")
             lines += [f"  - {c}" for c in commits[:15]]
         if mr:
-            lines.append(f"- {mr}" + ("" if today else " (estado actual)"))
+            lines.append(f"- {mr}" + ("" if today else " (current state)"))
         for t in talks:
-            lines.append(f"- Conversación: {t}")
+            lines.append(f"- Conversation: {t}")
         lines.append("")
     if quiet:
-        lines += [f"Sin actividad {'hoy' if today else 'ese día'}: {', '.join(quiet)}", ""]
+        lines += [f"No activity {'today' if today else 'that day'}: {', '.join(quiet)}", ""]
     print("\n".join(lines))
 
 

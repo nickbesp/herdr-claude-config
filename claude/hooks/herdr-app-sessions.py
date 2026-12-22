@@ -6,12 +6,17 @@ Records which Claude conversation runs in which herdr-core terminal, so
 outside a Herdr app terminal (no HC_TERMINAL_ID).
 """
 
-import fcntl
 import json
 import os
 import subprocess
 import sys
 import time
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+    import msvcrt
 
 STATE = os.path.expanduser("~/.local/state/herdr-app-resume/sessions.json")
 DROP = {"--resume", "-r", "--continue", "-c", "--session-id", "--fork-session"}
@@ -21,7 +26,7 @@ TAKES_VALUE = {"--resume", "-r", "--session-id"}
 def launch_flags(terminal):
     """The flags Claude was started with in this terminal, minus the ones that pick a conversation."""
     try:
-        out = subprocess.run(["hc", "get", terminal, "--json"], capture_output=True, text=True, timeout=5).stdout
+        out = subprocess.run(["hc", "get", terminal, "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=5).stdout
         argv = (json.loads(out).get("foreground") or {}).get("argv") or []
     except Exception:
         return [], {}
@@ -48,15 +53,19 @@ def main():
     terminal = os.environ.get("HC_TERMINAL_ID")
     if not terminal:
         return
-    event = json.load(sys.stdin)
+    event = json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
     name, session = event.get("hook_event_name"), event.get("session_id")
     if not session:
         return
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
-    with open(STATE + ".lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
+    with open(STATE + ".lock", "a+") as lock:
+        if fcntl:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        else:
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)  # released when the file closes
         try:
-            with open(STATE) as f:
+            with open(STATE, encoding="utf-8") as f:
                 data = json.load(f)
         except (FileNotFoundError, json.JSONDecodeError):
             data = {}
@@ -77,9 +86,16 @@ def main():
         else:
             return
         tmp = STATE + ".tmp"
-        with open(tmp, "w") as f:
+        with open(tmp, "w", encoding="utf-8") as f:
             json.dump(data, f, indent=2)
-        os.replace(tmp, STATE)
+        for attempt in range(5):  # Windows: the target may be open in another process
+            try:
+                os.replace(tmp, STATE)
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.05)
 
 
 if __name__ == "__main__":

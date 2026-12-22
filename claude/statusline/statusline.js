@@ -246,13 +246,34 @@ process.stdin.on('end', () => {
   // repo ni los de otros agentes. Cada numero es un enlace OSC 8 a
   // herdr-agent://<tipo>/<sesion>, que el mod agent-work de Herdr abre con el
   // detalle (repo, rama, ruta, URL).
-  function agentWork(session) {
+  // En Windows el helper (Python, sin shebang) se lanza con `py -3`; ademas el
+  // resultado se cachea en os.tmpdir() con la clave sesion + mtime + tamano del
+  // transcript, para no arrancar Python en cada repintado si no cambio nada.
+  function agentWork(session, transcript) {
     if (!session) return null;
-    const r = spawnSync(path.join(os.homedir(), '.local', 'bin', 'herdr-agent-work'),
-      ['summary', '--session', session, '--counts'],
-      { encoding: 'utf8', timeout: 1500, windowsHide: true });
+    const script = path.join(os.homedir(), '.local', 'bin', 'herdr-agent-work');
+    const win = process.platform === 'win32';
+    let cache = null, key = null;
+    if (win && transcript) {
+      try {
+        const st = fs.statSync(transcript);
+        key = `${session}|${st.mtimeMs}|${st.size}`;
+        cache = path.join(os.tmpdir(), `claude-statusline-work-${String(session).replace(/[^\w-]/g, '_')}.json`);
+        const c = JSON.parse(fs.readFileSync(cache, 'utf8'));
+        if (c.key === key) return c.counts;
+      } catch { /* sin cache o transcript ilegible */ }
+    }
+    const args = ['summary', '--session', session, '--counts'];
+    const r = win
+      ? spawnSync('py', ['-3', '-X', 'utf8', script, ...args],
+          { encoding: 'utf8', timeout: 1500, windowsHide: true })
+      : spawnSync(script, args, { encoding: 'utf8', timeout: 1500, windowsHide: true });
     if (r.status !== 0 || !r.stdout) return null;
-    try { return JSON.parse(r.stdout).counts; } catch { return null; }
+    try {
+      const counts = JSON.parse(r.stdout).counts;
+      if (cache && key) { try { fs.writeFileSync(cache, JSON.stringify({ key, counts })); } catch { /* sin cache */ } }
+      return counts;
+    } catch { return null; }
   }
   const link = (url, text) => `\x1b]8;;${url}\x1b\\${text}\x1b]8;;\x1b\\`;
 
@@ -292,7 +313,7 @@ process.stdin.on('end', () => {
   }
   const agents = fxcAgents();
 
-  const work = agentWork(data?.session_id);
+  const work = agentWork(data?.session_id, data?.transcript_path);
 
   // ── Line 1: zash-style prompt ─────────────────────────────────────────────
   // Identidad al inicio de la linea: el correo de la cuenta con la sesion

@@ -5,7 +5,10 @@
 // A panel of the right column, or a floating window where the layout has none. (The mod keeps its old id "mr".)
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, panes, agents, focused, exec, home, theme, layout, props, closeOverlay, run } from "herdr";
+import { spaces, panes, agents, focused, exec, home, theme, layout, props, closeOverlay, run, window } from "herdr";
+
+const WIN = () => window()?.platform === "windows";
+const helper = (n, a, o) => WIN() ? exec("py", ["-3", "-X", "utf8", `${home()}/.local/bin/${n}`, ...a], o) : exec(`${home()}/.local/bin/${n}`, a, o);
 
 function location() {
   const space = spaces().find(s => s.active), f = focused();
@@ -46,6 +49,14 @@ function ago(ms) {
 const WHERE = 'for p in gh /opt/homebrew/bin/gh /usr/local/bin/gh /home/linuxbrew/.linuxbrew/bin/gh "$HOME/.local/bin/gh"; do command -v "$p" && exit 0; done; exit 1';
 let ghPath = null;
 async function gh() {
+  if (!ghPath && WIN()) {
+    // No shell here: try gh on PATH, then the installer's default folder.
+    for (const p of ["gh", "C:/Program Files/GitHub CLI/gh.exe", `${home()}/AppData/Local/Programs/GitHub CLI/gh.exe`]) {
+      const r = await exec(p, ["--version"]).catch(() => null);
+      if (r?.code === 0) { ghPath = p; break; }
+    }
+    if (!ghPath) throw new Error("gh not found");
+  }
   if (!ghPath) {
     const r = await exec("sh", ["-c", WHERE]).catch(() => null);
     if (r?.code !== 0) throw new Error("gh not found");
@@ -61,7 +72,7 @@ async function json(args, cwd) {
 }
 
 // Opens a URL in the browser on macOS (open) and Linux (xdg-open).
-const openUrl = (url) => exec("sh", ["-c", 'command -v xdg-open >/dev/null && exec xdg-open "$1" || exec open "$1"', "sh", url]);
+const openUrl = (url) => WIN() ? exec("rundll32", ["url.dll,FileProtocolHandler", url]) : exec("sh", ["-c", 'command -v xdg-open >/dev/null && exec xdg-open "$1" || exec open "$1"', "sh", url]);
 
 const FIELDS = "number,title,url,state,isDraft,headRefName,baseRefName,mergeStateStatus,reviewDecision,statusCheckRollup,latestReviews";
 // Only what the panel shows (review bodies can be long).
@@ -119,7 +130,7 @@ export default class MR extends View {
     cx.spawn(async (cx) => {
       let list, note = null;
       try {
-        const r = await exec(`${home()}/.local/bin/herdr-agent-work`, ["summary", ...who], { timeout: 20000 });
+        const r = await helper("herdr-agent-work", ["summary", ...who], { timeout: 20000 });
         const work = JSON.parse(r.stdout);
         if (work.error) throw new Error(work.error);
         list = await Promise.all(work.mrs.map(async (m) => {

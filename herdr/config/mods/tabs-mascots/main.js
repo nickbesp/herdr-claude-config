@@ -2,6 +2,10 @@ import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, focused, exec } from "herdr";
 
+const WIN = () => window()?.platform === "windows";
+const psq = (s) => `'${String(s).replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&")}'`;
+const ps = (s) => exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " + s]);
+
 function find(node, id) {
   if (node?.id === id) return node;
   for (const child of node?.children ?? []) {
@@ -116,7 +120,8 @@ export default class Tabs extends View {
         .on_click(() => {
           // The focused pane's folder, else the space's; its git root when there is one. Local folders only.
           const f = focused(), pane = f?.pane ? panes().find(p => p.pane === f.pane) : null, cwd = pane?.cwd || f?.cwd || space?.folder;
-          if (cwd && !space?.machine) exec("sh", ["-c", 'cd "$1" && exec code "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"', "code", cwd]);
+          if (cwd && !space?.machine && WIN()) ps("Set-Location -LiteralPath " + psq(cwd) + "; $r = git rev-parse --show-toplevel 2>$null; if (-not $r) { $r = (Get-Location).Path }; code $r");
+          else if (cwd && !space?.machine) exec("sh", ["-c", 'cd "$1" && exec code "$(git rev-parse --show-toplevel 2>/dev/null || pwd)"', "code", cwd]);
         })
         .child(svg("my-icons/code.svg").size(14)).child("VS Code"))
       .when(w?.buttons, el => el.child(button("minimize", w.platform === "windows" ? svg("mods/tabs-mascots/win-min.svg").size(16) : "−", () => run("window.minimize")))

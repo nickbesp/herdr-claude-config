@@ -15,11 +15,30 @@ import sys
 import time
 
 STATE = os.path.expanduser("~/.local/state/herdr-app-resume/sessions.json")
-SHELLS = {"zsh", "bash", "fish", "sh", "dash"}
+SHELLS = {"zsh", "bash", "fish", "sh", "dash", "powershell", "pwsh", "cmd"}
+if sys.stdout is not None:
+    sys.stdout.reconfigure(encoding="utf-8")
+
+
+def shell_name(name):
+    """The foreground program's name without .exe, lowercase (Windows reports PowerShell.exe)."""
+    name = name.lower()
+    return name[:-4] if name.endswith(".exe") else name
+
+
+def resume_command(shell, cwd, flags, session):
+    """What to type into a shell of that kind to go to cwd and resume the conversation."""
+    if shell in ("powershell", "pwsh"):
+        q = lambda s: "'" + str(s).replace("'", "''") + "'"
+        return " ".join([f"Set-Location -LiteralPath {q(cwd)};", "claude", *map(q, flags), "--resume", q(session)])
+    if shell == "cmd":
+        q = lambda s: '"' + str(s).replace('"', '""') + '"'
+        return " ".join(["cd", "/d", q(cwd), "&&", "claude", *map(q, flags), "--resume", q(session)])
+    return " ".join(["cd", shlex.quote(cwd), "&&", "claude", *map(shlex.quote, flags), "--resume", shlex.quote(session)])
 
 
 def hc_get(terminal):
-    r = subprocess.run(["hc", "get", terminal, "--json"], capture_output=True, text=True, timeout=10)
+    r = subprocess.run(["hc", "get", terminal, "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10)
     return json.loads(r.stdout) if r.returncode == 0 and r.stdout.strip() else None
 
 
@@ -38,7 +57,7 @@ def main():
     labels = mine.get("labels") or {}
     space, tab = labels.get("herdr.space"), labels.get("herdr.tab")
     try:
-        with open(STATE) as f:
+        with open(STATE, encoding="utf-8") as f:
             data = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         data = {}
@@ -52,17 +71,18 @@ def main():
             continue
         where = (t.get("labels") or {}).get("where") or terminal
         fg = (t.get("foreground") or {}).get("name") or ""
-        if fg not in SHELLS:
+        shell = shell_name(fg)
+        if shell not in SHELLS:
             skipped.append(f"{where}: already running {fg or 'something'}")
             continue
-        cmd = " ".join(["cd", shlex.quote(e["cwd"]), "&&", "claude", *map(shlex.quote, e.get("flags", [])), "--resume", shlex.quote(e["session"])])
-        r = subprocess.run(["hc", "send", terminal, cmd], capture_output=True, text=True, timeout=30)
+        cmd = resume_command(shell, e["cwd"], e.get("flags", []), e["session"])
+        r = subprocess.run(["hc", "send", terminal, cmd], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=30)
         (resumed if r.returncode == 0 else skipped).append(f"{where}" if r.returncode == 0 else f"{where}: {r.stderr.strip()}")
 
     lines = (["Resumed:"] + [f"  ✓ {w}" for w in resumed]) if resumed else ["Nothing to resume in this space."]
     lines += [f"  · {w}" for w in skipped]
     print("\n".join(lines))
-    with open(os.path.join(os.path.dirname(STATE), "last-run.txt"), "w") as f:
+    with open(os.path.join(os.path.dirname(STATE), "last-run.txt"), "w", encoding="utf-8") as f:
         f.write(time.strftime("%Y-%m-%d %H:%M:%S") + "\n" + "\n".join(lines) + "\n")
     finish(tab, 2 if resumed and not skipped else 5)
     return 0

@@ -1,0 +1,37 @@
+{
+  "programs": {
+    "herdr-notes": {
+      "name": "Annotations",
+      "icon": "my-icons/notes.svg",
+      "tint": true,
+      "run": [
+        "cmd",
+        "/d",
+        "/c",
+        "herdr-notes"
+      ]
+    },
+    "herdr-code": {
+      "name": "Open in VS Code",
+      "icon": "my-icons/code.svg",
+      "tint": true,
+      "run": [
+        "cmd",
+        "/d",
+        "/c",
+        "herdr-code"
+      ]
+    },
+    "herdr-resume-agents": {
+      "name": "Resume agents",
+      "icon": "my-icons/resume.svg",
+      "tint": true,
+      "run": [
+        "cmd",
+        "/d",
+        "/c",
+        "herdr-resume-agents"
+      ]
+    }
+  }
+}

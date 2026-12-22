@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Asks every Claude Code and Codex agent in Herdr that worked that day to write its daily note
-(Claude: /notas-agentes diario; Codex: a plain request that triggers its notas-agentes skill).
+(Claude: /agent-notes diary; Codex: a plain request that triggers its agent-notes skill).
 
 Run by the systemd user timer herdr-agent-diary.timer on Linux, or the launchd agent com.herdr.agent-diary on
 macOS (18:30, then every 15 minutes until 19:30,
@@ -24,9 +24,21 @@ from datetime import date, datetime, time, timedelta
 
 HOME = os.path.expanduser("~")
 STATE = f"{HOME}/.local/state/herdr-agent-work"
-PROMPT = "/notas-agentes diario"
-CODEX_PROMPT = "Usa la skill notas-agentes en modo diario"  # Codex has no slash commands for skills
+PROMPT = "/agent-notes diary"
+CODEX_PROMPT = "Use the agent-notes skill in diary mode"  # Codex has no slash commands for skills
 os.environ["PATH"] = os.pathsep.join([f"{HOME}/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin", os.environ.get("PATH", "")])
+# Windows: the scheduled task runs this with pyw (no console, so no stdout): log to a file instead.
+if sys.stdout is None:
+    os.makedirs(STATE, exist_ok=True)
+    sys.stdout = open(f"{STATE}/diary.log", "a", encoding="utf-8")
+else:
+    sys.stdout.reconfigure(encoding="utf-8")
+# herdr-agent-work sits next to this script; on Windows it is not executable, so run it with this Python.
+AGENT_WORK = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "herdr-agent-work")] if os.name == "nt" else ["herdr-agent-work"]
+
+
+def run(cmd, timeout):
+    return subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=timeout)
 
 
 def worked_on(session, day):
@@ -38,7 +50,7 @@ def worked_on(session, day):
     for f in files:
         if datetime.fromtimestamp(os.path.getmtime(f)) < start:
             continue
-        with open(f, errors="replace") as fh:
+        with open(f, encoding="utf-8", errors="replace") as fh:
             for m in re.finditer(r'"timestamp":"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)', fh.read()):
                 if datetime.fromisoformat(m.group(1) + "+00:00").astimezone().date() == day:
                     return True
@@ -52,7 +64,7 @@ def target_day():
     for back in range(1, 5):
         day = now.date() - timedelta(days=back)
         try:
-            complete = json.load(open(f"{STATE}/diary-{day.isoformat()}.json")).get("complete")
+            complete = json.load(open(f"{STATE}/diary-{day.isoformat()}.json", encoding="utf-8")).get("complete")
         except Exception:
             complete = False
         if not complete:
@@ -71,18 +83,18 @@ def main():
     print(f"day {day.isoformat()}")
     done_file = f"{STATE}/diary-{day.isoformat()}.json"
     try:
-        done = set(json.load(open(done_file)).get("sent", []))
+        done = set(json.load(open(done_file, encoding="utf-8")).get("sent", []))
     except Exception:
         done = set()
     pending = 0
-    terminals = json.loads(subprocess.run(["hc", "ls", "--json"], capture_output=True, text=True, timeout=20).stdout or "{}").get("terminals", [])
+    terminals = json.loads(run(["hc", "ls", "--json"], 20).stdout or "{}").get("terminals", [])
     for t in terminals:
         address = t.get("address")
         if t.get("agent") not in ("claude", "claude-code", "codex") or t.get("state") != "live":
             continue
         prompt = (CODEX_PROMPT if t["agent"] == "codex" else PROMPT) + suffix
         # The conversation this terminal shows (its own, or an attached background job).
-        session = subprocess.run(["herdr-agent-work", "session", "--terminal", address], capture_output=True, text=True, timeout=30).stdout.strip()
+        session = run([*AGENT_WORK, "session", "--terminal", address], 30).stdout.strip()
         if not session or session in done:
             continue
         if not worked_on(session, day):
@@ -97,14 +109,14 @@ def main():
             continue
         # done = finished its turn (Claude's Stop hook): waiting like idle. send refuses a blocked one anyway.
         guard = ["--if", "idle"] if status == "idle" else []
-        r = subprocess.run(["hc", "send", *guard, address, prompt], capture_output=True, text=True, timeout=30)
+        r = run(["hc", "send", *guard, address, prompt], 30)
         print(f"{address}: {'sent' if r.returncode == 0 else 'skipped: ' + (r.stderr or r.stdout).strip()}")
         if r.returncode == 0:
             done.add(session)
         else:
             pending += 1
     if not dry:
-        with open(done_file, "w") as f:
+        with open(done_file, "w", encoding="utf-8") as f:
             json.dump({"sent": sorted(done), "complete": pending == 0}, f)
 
 

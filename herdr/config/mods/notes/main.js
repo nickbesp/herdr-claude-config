@@ -1,12 +1,21 @@
 // Notes: the .md files at the root of one folder (config.json), one tab each.
-// With an agent focused, also that agent's daily note (agentes/<day>/..., made by ~/.local/bin/herdr-agent-work
-// and filled by the /notas-agentes skill), selected when the agent gets focus.
+// With an agent focused, also that agent's daily note (agents/<day>/..., made by ~/.local/bin/herdr-agent-work
+// and filled by the /agent-notes skill), selected when the agent gets focus.
 // A floating window, or a panel of the right column; saves while you type and follows edits made elsewhere (Obsidian, an editor).
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, EditorState, Editor, InputState, Input, TextView } from "gpui-base";
-import { theme, home, appHome, settings, shared, setShared, props, openOverlay, closeOverlay, run, exec, readTextFile, writeTextFile, watchFolder, agents, focused, layout } from "herdr";
+import { theme, home, appHome, settings, shared, setShared, props, openOverlay, closeOverlay, run, exec, readTextFile, writeTextFile, watchFolder, agents, focused, layout, window } from "herdr";
 import * as fs from "fs/promises";
+
+const WIN = () => window()?.platform === "windows";
+const helper = (n, a, o) => WIN() ? exec("py", ["-3", "-X", "utf8", `${home()}/.local/bin/${n}`, ...a], o) : exec(`${home()}/.local/bin/${n}`, a, o);
+const psq = (s) => `'${String(s).replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&")}'`;
+const ps = (s) => exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " + s]);
+// Paths are compared with "/" separators (and ignoring case on Windows).
+const fwd = (p) => WIN() ? String(p).replace(/\\/g, "/") : String(p);
+const norm = (p) => WIN() ? fwd(p).toLowerCase() : String(p);
+const openUrl = (u) => WIN() ? exec("rundll32", ["url.dll,FileProtocolHandler", u]) : exec("sh", ["-c", 'command -v xdg-open >/dev/null && exec xdg-open "$1" || exec open "$1"', "sh", u]);
 
 const title = (f) => f.replace(/\.md$/, "");
 // Obsidian links between notes, [[name]] or [[name|label]], as links the preview can follow.
@@ -25,7 +34,7 @@ function find(node, id) {
 export default class Notes extends View {
   init(_props, cx) {
     // mods/notes/config.json: { "folder": "~/some/folder" }, the folder whose .md files are the tabs.
-    this.dir = props()?.dir ?? `${home()}/herdr-notes`;
+    this.dir = fwd(props()?.dir ?? `${home()}/herdr-notes`);
     // The right-click menu of a tab is this mod too, opened as a popup.
     if (props()?.deleteMenu) return;
     this.files = [];
@@ -42,9 +51,10 @@ export default class Notes extends View {
     cx.spawn(async (cx) => {
       try {
         const folder = JSON.parse((await readTextFile(`${appHome()}/mods/notes/config.json`)) ?? "{}").folder;
-        if (folder) this.dir = folder.replace(/^~(?=\/|$)/, home());
+        if (folder) this.dir = fwd(folder).replace(/^~(?=\/|$)/, fwd(home()));
       } catch {}
-      await exec("mkdir", ["-p", this.dir]);
+      if (WIN()) await ps("New-Item -ItemType Directory -Force -Path " + psq(this.dir) + " | Out-Null").catch(() => {});
+      else await exec("mkdir", ["-p", this.dir]);
       await this.refresh();
       await this.select(cx, shared("notes.active"));
       this.watch(cx);
@@ -57,7 +67,7 @@ export default class Notes extends View {
       try {
         for (;;) {
           const paths = await watchFolder(this.dir);
-          if (paths.some((p) => p === this.dir || p === `${this.dir}/${this.agentFile}` || (p.endsWith(".md") && !p.slice(this.dir.length + 1).includes("/")))) await this.reload(cx);
+          if (paths.some((p) => { p = fwd(p); return norm(p) === norm(this.dir) || norm(p) === norm(`${this.dir}/${this.agentFile}`) || (p.endsWith(".md") && !p.slice(this.dir.length + 1).includes("/")); })) await this.reload(cx);
         }
       } catch {
         cx.timer.every(5000, (cx) => cx.spawn(async (cx) => this.reload(cx)));
@@ -90,9 +100,9 @@ export default class Notes extends View {
     if (!agent || agent.address === this.agentFor || !this.visible()) return;
     this.agentFor = agent.address;
     cx.spawn(async (cx) => {
-      const r = await exec(`${home()}/.local/bin/herdr-agent-work`, ["note", "--terminal", agent.address, "--create"], { timeout: 20000 }).catch(() => null);
-      const path = r?.code === 0 ? r.stdout.trim() : "";
-      if (!path.startsWith(`${this.dir}/`) || this.agentFor !== agent.address) return;
+      const r = await helper("herdr-agent-work", ["note", "--terminal", agent.address, "--create"], { timeout: 20000 }).catch(() => null);
+      const path = r?.code === 0 ? fwd(r.stdout.trim()) : "";
+      if (!norm(path).startsWith(norm(`${this.dir}/`)) || this.agentFor !== agent.address) return;
       this.agentFile = path.slice(this.dir.length + 1);
       await this.refresh();
       await this.select(cx, this.agentFile);
@@ -197,7 +207,8 @@ export default class Notes extends View {
     return div().size_full().p(4).bg(t.popover).child(h_flex().id("note-delete").h(32).px(9).gap(8).items_center().rounded(6)
       .text_size(12.8).text_color(t.blocked).hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => cx.spawn(async () => {
-        await exec("gio", ["trash", `${this.dir}/${file}`]);
+        if (WIN()) await ps("Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile(" + psq(`${this.dir}/${file}`.replace(/\//g, "\\")) + ", 'OnlyErrorDialogs', 'SendToRecycleBin')");
+        else await exec("gio", ["trash", `${this.dir}/${file}`]);
         closeOverlay(props().overlay);
       }))
       .child(`Delete ${title(file)}`));
@@ -212,7 +223,7 @@ export default class Notes extends View {
       const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       this.status = `Building ${day}…`;
       cx.notify();
-      const r = await exec(`${home()}/.local/bin/herdr-today`, [day], { timeout: 120000 }).catch(() => null);
+      const r = await helper("herdr-today", [day], { timeout: 120000 }).catch(() => null);
       if (!r || r.code !== 0) { this.status = "Summary failed"; cx.notify(); return; }
       const file = `${day}.md`, path = `${this.dir}/${file}`;
       await this.flush();
@@ -235,7 +246,7 @@ export default class Notes extends View {
       TextView.markdown(`md-${this.active}`, wikilinks(ed.value())).size_full().scrollable(true).selectable(true).text_size(13.5)
         .on_link_click((url, cx) => {
           if (url.startsWith("note:")) cx.spawn(async (cx) => this.select(cx, `${decodeURIComponent(url.slice(5))}.md`));
-          else exec("sh", ["-c", 'command -v xdg-open >/dev/null && exec xdg-open "$1" || exec open "$1"', "sh", url]);
+          else openUrl(url);
         }));
   }
 
@@ -287,7 +298,7 @@ export default class Notes extends View {
         ? div().flex_1().min_h(0).on_mouse_down("left", stop).child(Editor.new(ed).size_full())
         : div().flex_1().p(16).text_size(13).text_color(t.dim).child(this.files.length ? "Loading…" : "No notes yet. Click + to create one."))
       .child(h_flex().h(24).px(10).flex_none().items_center().justify_between().text_size(10.5).text_color(t.dim).border_t(1).border_color(t.border)
-        .child(div().truncate().child(`${this.dir.replace(home(), "~")}/${this.active ?? ""}`))
+        .child(div().truncate().child(`${this.dir.replace(fwd(home()), "~")}/${this.active ?? ""}`))
         .child(div().flex_none().child(this.conflict ? "Not saved" : this.status)));
   }
 }

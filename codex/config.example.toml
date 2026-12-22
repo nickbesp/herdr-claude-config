@@ -9,4 +9,4 @@ status_line_use_colors = true
 
 [sandbox_workspace_write]
 # Codex agents write their daily note in the vault and herdr-agent-work keeps its cache here.
-writable_roots = ["__HOME__/herdr-notas", "__HOME__/.cache/herdr-agent-work"]
+writable_roots = ["__HOME__/herdr-notes", "__HOME__/.cache/herdr-agent-work"]

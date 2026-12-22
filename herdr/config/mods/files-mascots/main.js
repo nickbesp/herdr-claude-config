@@ -28,7 +28,7 @@ async function directory(path, on) {
     const result = JSON.parse(r.stdout || "[]");
     return Array.isArray(result) ? result : [result];
   };
-  if (!on && window()?.platform === "windows") return windowsDirectory();
+  if (!on && window()?.platform === "windows" && !settings()?.wsl) return windowsDirectory();
   const script = 'n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\\0%s\\0" "$kind" "$name"; n=$((n+1)); [ "$n" -gt 500 ] && break; done; test -d "$1"';
   let r;
   try { r = await exec("sh", ["-c", script, "files", path], { on }); }
@@ -46,6 +46,12 @@ async function directory(path, on) {
 async function everyFile(root, on) {
   const git = await exec("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: root, on }).catch(() => null);
   if (git?.code === 0) return git.stdout.split("\0").filter(Boolean).slice(0, 50000);
+  if (!on && window()?.platform === "windows" && !settings()?.wsl) {
+    // No sh on Windows: walk the folder with PowerShell (same limits as the find below), "/" separators.
+    const script = "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); & { param($root) $skip = @('.git','node_modules','.venv','__pycache__'); $base = (Resolve-Path -LiteralPath $root).Path.TrimEnd('\\'); Get-ChildItem -LiteralPath $root -Recurse -File -Force -Depth 8 -ErrorAction SilentlyContinue | Where-Object { $rel = $_.FullName.Substring($base.Length + 1); -not (@($rel -split '[\\/]') | Select-Object -SkipLast 1 | Where-Object { $skip -contains $_ }) } | Select-Object -First 20000 | ForEach-Object { $_.FullName.Substring($base.Length + 1).Replace('\\', '/') } } '" + String(root).replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&") + "'";
+    const w = await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", script], { timeout: 60000 });
+    return w.stdout.split(/\r?\n/).filter(Boolean);
+  }
   const r = await exec("sh", ["-c", 'find . -maxdepth 8 \\( -name .git -o -name node_modules -o -name .venv -o -name __pycache__ \\) -prune -o -type f -print | head -20000'], { cwd: root, on });
   return r.stdout.split("\n").filter(Boolean).map(p => p.replace(/^\.\//, ""));
 }

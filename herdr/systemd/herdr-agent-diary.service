@@ -1,5 +1,5 @@
 [Unit]
-Description=Ask Herdr's Claude agents to write their daily note (/notas-agentes diario)
+Description=Ask Herdr's Claude agents to write their daily note (/agent-notes diary)
 
 [Service]
 Type=oneshot

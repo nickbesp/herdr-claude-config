@@ -1,5 +1,35 @@
-#!/bin/sh
-# Started from the Herdr app's + menu ("Annotations"): show or hide the notes window, then close this tab.
-herdr-app do mod.open --name notes-key >/dev/null
-tab=$(hc get "$HC_TERMINAL_ID" --json 2>/dev/null | python3 -I -c 'import json,sys; print((json.load(sys.stdin).get("labels") or {}).get("herdr.tab") or "")')
-[ -n "$tab" ] && herdr-app do tab.close --id "$tab" >/dev/null
+#!/usr/bin/env python3
+"""Started from the Herdr app's + menu ("Annotations"): show or hide the notes window, then close this tab."""
+
+import json
+import os
+import shutil
+import subprocess
+
+
+def run(*cmd):
+    """Run a program found on PATH (so .cmd shims work on Windows); (exit code, stdout) or (1, "")."""
+    exe = shutil.which(cmd[0])
+    if not exe:
+        return 1, ""
+    try:
+        r = subprocess.run([exe, *cmd[1:]], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except OSError:
+        return 1, ""
+    return r.returncode, r.stdout
+
+
+def main():
+    run("herdr-app", "do", "mod.open", "--name", "notes-key")
+    code, out = run("hc", "get", os.environ.get("HC_TERMINAL_ID", ""), "--json")
+    try:
+        info = json.loads(out) if code == 0 else {}
+    except json.JSONDecodeError:
+        info = {}
+    tab = (info.get("labels") or {}).get("herdr.tab")
+    if tab:
+        run("herdr-app", "do", "tab.close", "--id", tab)
+
+
+if __name__ == "__main__":
+    main()

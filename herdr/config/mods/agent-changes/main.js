@@ -57,7 +57,9 @@ function location() {
   return { cwd: pane?.cwd || f?.cwd || space?.folder, on, agent: agent?.address ?? null };
 }
 const key = () => JSON.stringify(location());
-const WORK = () => `${home()}/.local/bin/herdr-agent-work`;
+const WIN = () => window()?.platform === "windows";
+const helper = (n, a, o) => WIN() ? exec("py", ["-3", "-X", "utf8", `${home()}/.local/bin/${n}`, ...a], o) : exec(`${home()}/.local/bin/${n}`, a, o);
+const work = (a, o) => helper("herdr-agent-work", a, o);
 
 function find(node, id) {
   if (node?.id === id) return node;
@@ -257,7 +259,7 @@ export default class Changes extends View {
     this.loading = true;
     cx.spawn(async (cx) => {
       try {
-        const r = await exec(WORK(), ["files", "--terminal", agent], { timeout: 60000 });
+        const r = await work(["files", "--terminal", agent], { timeout: 60000 });
         if (!this.current(context)) return;
         const data = JSON.parse(r.stdout);
         if (data.error) throw new Error(data.error);
@@ -283,7 +285,7 @@ export default class Changes extends View {
     if (!file) return;
     let lines;
     if (this.agent) {
-      const r = await exec(WORK(), ["diff", "--root", file.root, "--file", file.rel], { timeout: 30000 });
+      const r = await work(["diff", "--root", file.root, "--file", file.rel], { timeout: 30000 });
       const all = r.stdout.replace(/\n$/, "").split("\n"), first = all.findIndex((l) => l.startsWith("@@"));
       lines = first < 0 ? [file.binary ? "Binary file changed" : "No text diff available"] : all.slice(first);
     } else if (file.fresh || (!this.hasHead && file.status === "A")) {

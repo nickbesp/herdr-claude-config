@@ -3,7 +3,12 @@
 // Opened by Ctrl-click on the statusline's ⑂N (props.session) or with mod.open (the focused agent).
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { agents, focused, exec, home, theme, props, closeOverlay, run } from "herdr";
+import { agents, focused, exec, home, theme, props, closeOverlay, run, window } from "herdr";
+
+const WIN = () => window()?.platform === "windows";
+const helper = (n, a, o) => WIN() ? exec("py", ["-3", "-X", "utf8", `${home()}/.local/bin/${n}`, ...a], o) : exec(`${home()}/.local/bin/${n}`, a, o);
+const psq = (s) => `'${String(s).replace(/['‘’‚‛]/g, "$&$&")}'`;
+const ps = (s) => exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", "[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); " + s]);
 
 const stop = (_e, cx) => cx.stop_propagation();
 
@@ -24,7 +29,7 @@ export default class AgentWork extends View {
     const who = target();
     if (!who) { this.data = { error: "Focus an agent's pane first" }; cx.notify(); return; }
     cx.spawn(async (cx) => {
-      const r = await exec(`${home()}/.local/bin/herdr-agent-work`, ["summary", ...who], { timeout: 20000 }).catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
+      const r = await helper("herdr-agent-work", ["summary", ...who], { timeout: 20000 }).catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
       try { this.data = JSON.parse(r.stdout); } catch { this.data = { error: r.stderr || "Could not read the agent's work" }; }
       cx.notify();
     });
@@ -36,7 +41,7 @@ export default class AgentWork extends View {
 
   render(cx) {
     const t = theme(), d = this.data, list = d?.worktrees ?? [];
-    const short = (p) => p.replace(home(), "~");
+    const short = (p) => p.replace(home(), "~").replace(home().replace(/\//g, "\\"), "~");
     const action = (id, label, fn) => div().id(id).h(24).px(8).flex().items_center().rounded(6).bg(t.raised).text_size(11.5)
       .hover((s) => s.bg(t.hover)).on_mouse_down("left", stop).on_click(fn).child(label);
     const row = (w, i) => {
@@ -54,9 +59,9 @@ export default class AgentWork extends View {
             .child(`Created ${w.at ? new Date(w.at).toLocaleString("es-ES") : "?"}`)
             .when(Boolean(w.from), (e) => e.child(`From ${short(w.from)}`)))
           .when(w.exists, (e) => e.child(h_flex().pt(6).gap(6)
-            .child(action(`code-${i}`, "VS Code", () => exec("code", [w.path])))
+            .child(action(`code-${i}`, "VS Code", () => WIN() ? ps("code " + psq(w.path)) : exec("code", [w.path])))
             .child(action(`space-${i}`, "Open as space", () => run("space.new", { folder: w.path })))
-            .child(action(`copy-${i}`, "Copy path", () => exec("sh", ["-c", 'printf %s "$1" | (wl-copy 2>/dev/null || xclip -selection clipboard)', "sh", w.path]))))));
+            .child(action(`copy-${i}`, "Copy path", () => WIN() ? ps("Set-Clipboard -Value " + psq(w.path)) : exec("sh", ["-c", 'printf %s "$1" | (wl-copy 2>/dev/null || xclip -selection clipboard)', "sh", w.path]))))));
     };
     return v_flex().size_full().bg(t.background).text_color(t.foreground).text_size(13)
       .child(h_flex().h(42).px(14).gap(6).flex_none().items_center().border_b(1).border_color(t.border)
